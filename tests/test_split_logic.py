@@ -198,3 +198,99 @@ def test_count_lines_can_be_cancelled(tmp_path):
 
     with pytest.raises(SplitCancelled, match="cancelled"):
         count_lines(str(input_file), should_cancel=cancel_after_first_iteration)
+
+
+def test_split_csv_file_keeps_quoted_multiline_record_together(tmp_path):
+    # Row 1 has a quoted field with an embedded line break. It must stay in
+    # one part and count as one record, not two lines.
+    input_file = tmp_path / "multi.csv"
+    input_file.write_text('id,note\n1,"line a\nline b"\n2,ok\n3,"say ""hi""\nthere"\n')
+
+    output_files = split_csv_file(str(input_file), lines_per_file=1)
+
+    assert [os.path.basename(p) for p in output_files] == [
+        "multi_1_of_3.csv",
+        "multi_2_of_3.csv",
+        "multi_3_of_3.csv",
+    ]
+    assert (tmp_path / "multi_1_of_3.csv").read_text() == 'id,note\n1,"line a\nline b"\n'
+    assert (tmp_path / "multi_2_of_3.csv").read_text() == "id,note\n2,ok\n"
+    # Escaped quotes ("") must not end the quoted field early.
+    assert (tmp_path / "multi_3_of_3.csv").read_text() == 'id,note\n3,"say ""hi""\nthere"\n'
+
+
+def test_split_csv_file_keeps_multiline_header_together(tmp_path):
+    input_file = tmp_path / "head.csv"
+    input_file.write_text('id,"long\nname"\n1,a\n2,b\n')
+
+    split_csv_file(str(input_file), lines_per_file=1)
+
+    assert (tmp_path / "head_1_of_2.csv").read_text() == 'id,"long\nname"\n1,a\n'
+    assert (tmp_path / "head_2_of_2.csv").read_text() == 'id,"long\nname"\n2,b\n'
+
+
+def test_split_csv_file_progress_counts_physical_lines_for_multiline_records(tmp_path):
+    # The GUI sets the progress maximum from count_lines(), so the total
+    # progress must still equal the physical line count.
+    input_file = tmp_path / "progress.csv"
+    input_file.write_text('id,note\n1,"a\nb\nc"\n2,ok\n')
+    updates = []
+
+    split_csv_file(str(input_file), lines_per_file=1, progress_callback=updates.append)
+
+    assert sum(updates) == count_lines(str(input_file)) == 5
+
+
+def test_split_csv_file_unclosed_quote_keeps_remaining_data(tmp_path):
+    # Malformed input: the rest of the file becomes the last record, so no
+    # data is dropped.
+    input_file = tmp_path / "broken.csv"
+    input_file.write_text('id,note\n1,ok\n2,"open\n3,x\n')
+
+    split_csv_file(str(input_file), lines_per_file=1)
+
+    assert (tmp_path / "broken_2_of_2.csv").read_text() == 'id,note\n2,"open\n3,x\n'
+
+
+def test_split_text_file_ignores_quotes(tmp_path):
+    # Non-CSV files keep plain line splitting, even with unbalanced quotes.
+    input_file = tmp_path / "log.txt"
+    input_file.write_text('a "quote\nb\nc\n')
+
+    output_files = split_csv_file(str(input_file), lines_per_file=1, include_header=False)
+
+    assert len(output_files) == 3
+    assert (tmp_path / "log_1_of_3.txt").read_text() == 'a "quote\n'
+
+
+def test_split_csv_file_cancel_works_inside_unclosed_quote(tmp_path):
+    # A stray quote on line 2 opens a record that never closes. Cancel must
+    # still fire while that record is being collected, not after EOF.
+    input_file = tmp_path / "stray.csv"
+    input_file.write_text('id,note\n1,"open\n' + "".join(f"{i},x\n" for i in range(5000)))
+    calls = 0
+
+    def should_cancel():
+        nonlocal calls
+        calls += 1
+        return calls > 100
+
+    with pytest.raises(SplitCancelled):
+        split_csv_file(str(input_file), lines_per_file=10, should_cancel=should_cancel)
+
+    # Cancelled long before the 5,002 lines were read, and nothing is left.
+    assert calls == 101
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["stray.csv"]
+
+
+def test_split_csv_file_rejects_record_over_line_limit(tmp_path, monkeypatch):
+    # An unclosed quote that runs past the limit fails with a clear error
+    # instead of producing one huge part.
+    monkeypatch.setattr(split_logic, "MAX_RECORD_LINES", 3)
+    input_file = tmp_path / "stray.csv"
+    input_file.write_text('id,note\n1,ok\n2,"open\n3,x\n4,x\n5,x\n')
+
+    with pytest.raises(ValueError, match="starts on line 3"):
+        split_csv_file(str(input_file), lines_per_file=1)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["stray.csv"]
