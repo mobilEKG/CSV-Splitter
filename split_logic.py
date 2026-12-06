@@ -31,36 +31,37 @@ def _scan_quotes(line: str, in_quotes: bool) -> bool:
     a line, or after a delimiter, optionally after spaces. Inside a quoted
     field, ``""`` is an escaped quote and a single ``"`` closes the field.
     A quote anywhere else, such as ``1,12" ruler``, is a stray quote. It is
-    not valid CSV, but Excel and Python's csv module read it as a literal
-    character, so it is kept as text and does not change the quote state.
+    not valid CSV, but Excel and Python's csv module read it as literal
+    text, so it is kept as text and does not change the quote state.
     Counting it would join rows silently, and stopping would reject files
     that other tools open fine.
+
+    Unlike Python csv's default, a quote after leading spaces still opens a
+    quoted field, and any of , ; tab | counts as a delimiter.
     """
-    field_start = not in_quotes
-    i = 0
+    # Jump between quotes with str.find (C speed) instead of a Python loop
+    # over every character: quoted exports have quotes on almost every line.
     length = len(line)
-    while i < length:
-        ch = line[i]
+    pos = 0
+    while True:
+        j = line.find('"', pos)
+        if j < 0:
+            return in_quotes
         if in_quotes:
-            if ch == '"':
-                if i + 1 < length and line[i + 1] == '"':
-                    i += 2  # Escaped quote inside a quoted field.
-                    continue
-                in_quotes = False
-                field_start = False
-        elif ch == '"':
-            # Only a quote at the start of a field opens a quoted field.
-            # A stray quote stays literal text, as in Excel and Python csv.
-            if field_start:
+            if j + 1 < length and line[j + 1] == '"':
+                pos = j + 2  # Escaped quote inside a quoted field.
+                continue
+            in_quotes = False
+        else:
+            # A quote opens a field only at the start of a field: skip
+            # spaces back to a delimiter or the start of the line.
+            k = j - 1
+            while k >= 0 and line[k] == " ":
+                k -= 1
+            if k < 0 or line[k] in FIELD_DELIMITERS:
                 in_quotes = True
-        elif ch in FIELD_DELIMITERS:
-            field_start = True
-        elif ch in "\r\n":
-            field_start = True
-        elif ch != " " and field_start:
-            field_start = False
-        i += 1
-    return in_quotes
+            # Otherwise it is a stray quote: literal text, state unchanged.
+        pos = j + 1
 
 
 class SplitCancelled(RuntimeError):
