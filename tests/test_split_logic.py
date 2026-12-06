@@ -371,3 +371,53 @@ def test_split_csv_file_supports_windows_code_pages(tmp_path, encoding, text):
     split_csv_file(str(input_file), lines_per_file=1, encoding=encoding)
 
     assert (tmp_path / "win_1_of_1.csv").read_bytes() == text.encode(encoding)
+
+
+# Stray quotes: a quote inside a field that is not quoted is literal text
+# (as in Excel and Python csv), so it must not join rows.
+@pytest.mark.parametrize("delimiter", [",", ";", "\t", "|"])
+def test_split_csv_file_stray_quotes_do_not_join_rows(tmp_path, delimiter):
+    d = delimiter
+    rows = [f"id{d}item", f'1{d}12" ruler', f"2{d}pen", f'3{d}5" nail', f"4{d}cup"]
+    input_file = tmp_path / "stray.csv"
+    input_file.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    output_files = split_csv_file(str(input_file), lines_per_file=1, include_header=True)
+
+    # Four data rows -> four parts; each part holds the header and one row.
+    assert len(output_files) == 4
+    for path, row in zip(output_files, rows[1:]):
+        assert open(path, encoding="utf-8").read().splitlines() == [rows[0], row]
+
+
+def test_split_csv_file_quoted_field_after_spaces_and_escaped_quotes(tmp_path):
+    # A quote after leading spaces still opens a field; "" is an escaped quote.
+    content = 'a,b\n1, "x, ""y""\nz"\n2,"12"" ruler"\n'
+    input_file = tmp_path / "quoted.csv"
+    input_file.write_text(content, encoding="utf-8")
+
+    output_files = split_csv_file(str(input_file), lines_per_file=1, include_header=True)
+
+    assert len(output_files) == 2
+    assert open(output_files[0], encoding="utf-8", newline="").read() == 'a,b\n1, "x, ""y""\nz"\n'
+    assert open(output_files[1], encoding="utf-8", newline="").read() == 'a,b\n2,"12"" ruler"\n'
+
+
+@pytest.mark.parametrize("with_bom", [True, False])
+def test_split_csv_file_keeps_utf8_bom_only_when_source_has_one(tmp_path, with_bom):
+    # Excel needs the BOM to read UTF-8; parts match the source.
+    data = "名字,值\n甲,1\n乙,2\n".encode("utf-8")
+    bom = b"\xef\xbb\xbf"
+    input_file = tmp_path / "bom.csv"
+    input_file.write_bytes((bom if with_bom else b"") + data)
+
+    output_files = split_csv_file(
+        str(input_file), lines_per_file=1, include_header=True, encoding="utf-8-sig"
+    )
+
+    assert len(output_files) == 2
+    for path in output_files:
+        raw = open(path, "rb").read()
+        assert raw.startswith(bom) == with_bom
+        # Exactly one BOM, never doubled.
+        assert raw.count(bom) == (1 if with_bom else 0)

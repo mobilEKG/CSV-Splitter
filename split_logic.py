@@ -16,6 +16,53 @@ PROGRESS_BATCH_SIZE = 1000
 # rest of the file in memory as a single record.
 MAX_RECORD_LINES = 10000
 
+# Characters that can separate CSV fields. Comma is standard; semicolon is what
+# Excel writes in many European locales; tab and pipe are common exports.
+FIELD_DELIMITERS = frozenset(",;\t|")
+UTF8_BOM = b"\xef\xbb\xbf"
+
+
+def _scan_quotes(line: str, in_quotes: bool) -> bool:
+    """Track RFC 4180 quote state through one physical line.
+
+    Returns whether a quoted field is still open at the end of the line.
+
+    A quote may open a field only at the start of the field: at the start of
+    a line, or after a delimiter, optionally after spaces. Inside a quoted
+    field, ``""`` is an escaped quote and a single ``"`` closes the field.
+    A quote anywhere else, such as ``1,12" ruler``, is a stray quote. It is
+    not valid CSV, but Excel and Python's csv module read it as literal
+    text, so it is kept as text and does not change the quote state.
+    Counting it would join rows silently, and stopping would reject files
+    that other tools open fine.
+
+    Unlike Python csv's default, a quote after leading spaces still opens a
+    quoted field, and any of , ; tab | counts as a delimiter.
+    """
+    # Jump between quotes with str.find (C speed) instead of a Python loop
+    # over every character: quoted exports have quotes on almost every line.
+    length = len(line)
+    pos = 0
+    while True:
+        j = line.find('"', pos)
+        if j < 0:
+            return in_quotes
+        if in_quotes:
+            if j + 1 < length and line[j + 1] == '"':
+                pos = j + 2  # Escaped quote inside a quoted field.
+                continue
+            in_quotes = False
+        else:
+            # A quote opens a field only at the start of a field: skip
+            # spaces back to a delimiter or the start of the line.
+            k = j - 1
+            while k >= 0 and line[k] == " ":
+                k -= 1
+            if k < 0 or line[k] in FIELD_DELIMITERS:
+                in_quotes = True
+            # Otherwise it is a stray quote: literal text, state unchanged.
+        pos = j + 1
+
 
 class SplitCancelled(RuntimeError):
     """Raised when a split operation is cancelled before completion."""
@@ -36,10 +83,10 @@ def _iter_records(
 
     Yields ``(record_text, physical_line_count)``.
 
-    When ``quote_aware`` is True, a record ends only when its double quotes are
-    balanced. RFC 4180 escapes a quote inside a quoted field as ``""``, which
-    keeps the count even, so an odd running count means a quoted field is still
-    open and the line break belongs to the field. The original text is yielded
+    When ``quote_aware`` is True, ``_scan_quotes`` tracks RFC 4180 quote state
+    character by character. A record ends only when no quoted field is open,
+    so a line break inside a quoted field belongs to that field. A quote inside
+    a field that is not quoted is literal text and does not join rows. The original text is yielded
     unchanged, so delimiters, quoting, and line endings are preserved when
     the file is opened with ``newline=""``.
 
@@ -80,9 +127,9 @@ def _iter_records(
                 f"not closed after {max_record_lines:,} lines. Check the file "
                 "for a stray or unclosed double quote."
             )
-        # Odd number of quotes on this line flips the open or closed state.
-        if line.count('"') % 2 == 1:
-            open_quote = not open_quote
+        # Fast path: most lines have no quotes and do not change the state.
+        if open_quote or '"' in line:
+            open_quote = _scan_quotes(line, open_quote)
         if not open_quote:
             yield "".join(buffer), len(buffer)
             buffer = []
@@ -173,11 +220,14 @@ def split_csv_file(
     output_dir = os.path.dirname(file_path)
     run_id = uuid.uuid4().hex
     temporary_paths: List[str] = []
-    output_encoding = (
-        "utf-8"
-        if encoding.lower().replace("_", "-") == "utf-8-sig"
-        else encoding
-    )
+    # "utf-8-sig" reads files with or without a byte order mark. Write the
+    # parts with a BOM only when the source has one: Excel on Windows needs
+    # it to read UTF-8, and a source without one should stay without one.
+    output_encoding = encoding
+    if encoding.lower().replace("_", "-") == "utf-8-sig":
+        with open(file_path, "rb") as probe:
+            has_bom = probe.read(len(UTF8_BOM)) == UTF8_BOM
+        output_encoding = "utf-8-sig" if has_bom else "utf-8"
     finalized_paths: List[str] = []
     pending_progress = 0
     active_output_file = None
