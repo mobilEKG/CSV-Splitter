@@ -202,7 +202,8 @@ class CSVSplitter(QWidget):
             self.encoding_combo.addItem(label, codec)
         self.encoding_combo.setToolTip(
             "Text encoding of the source file. Output parts use the same "
-            "encoding (UTF-8 parts are written without a byte order mark)."
+            "encoding. UTF-8 parts keep a byte order mark only when the "
+            "source file has one."
         )
         # Reading the file again with the new encoding updates the line count
         # and clears any earlier decode error.
