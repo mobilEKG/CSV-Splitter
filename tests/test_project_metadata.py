@@ -8,8 +8,8 @@ def test_readme_keeps_primary_positioning_and_download_cta():
     # Keep the shared default README English for both the CNB primary and the GitHub backup.
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
-    assert readme.startswith("# CSV Splitter: Open Source Large CSV File Splitter for Windows")
-    assert "Download the latest Windows executable from CNB" in readme
+    assert readme.startswith("# CSV Splitter: Open Source Large CSV File Splitter for Windows, macOS, and Linux")
+    assert "Download the latest release for Windows, macOS, or Linux from CNB" in readme
     assert "1,048,576 rows" in readme
     assert "large CSV file" in readme
     assert "https://github.com/mobilEKG/CSV-Splitter" in readme
@@ -27,12 +27,26 @@ def test_english_readme_alias_matches_current_release_documentation():
     assert "CSV_Splitter_macos.zip" in readme
     assert "CSV_Splitter_linux.zip" in readme
     assert "scripts/package_linux.sh" in readme
+    # README.en.md is a locale alias of README.md. Keep them identical so
+    # they cannot drift apart.
+    assert readme == (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_readmes_document_limitations():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    chinese_readme = (ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
+
+    assert "## Limitations" in readme
+    assert "UTF-8" in readme
+    assert "Python 3.11" in readme
+    assert "## 限制" in chinese_readme
+    assert "Python 3.11" in chinese_readme
 
 
 def test_chinese_readme_is_available_as_a_linked_translation():
     chinese_readme = (ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
 
-    assert chinese_readme.startswith("# CSV Splitter：Windows 开源大文件 CSV 拆分工具")
+    assert chinese_readme.startswith("# CSV Splitter：适用于 Windows、macOS 和 Linux 的开源大文件 CSV 拆分工具")
     assert "README.md" in chinese_readme
     assert "https://github.com/mobilEKG/CSV-Splitter" in chinese_readme
 
@@ -91,15 +105,15 @@ def test_landing_page_has_search_and_social_metadata():
     html = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
 
     assert (
-        "<title>CSV Splitter: Open Source Large CSV File Splitter for Windows</title>"
+        "<title>CSV Splitter: Open Source Large CSV File Splitter for Windows, macOS, and Linux</title>"
         in html
     )
     assert (
-        'name="description" content="Free open source Windows app for splitting large CSV, TXT, XML, and log files into smaller Excel-friendly parts with optional repeated headers."'
+        'name="description" content="Free open source app for Windows, macOS, and Linux for splitting large CSV, TXT, XML, and log files into smaller Excel-friendly parts with optional repeated headers."'
         in html
     )
     assert (
-        'property="og:title" content="CSV Splitter: Open Source Large CSV File Splitter for Windows"'
+        'property="og:title" content="CSV Splitter: Open Source Large CSV File Splitter for Windows, macOS, and Linux"'
         in html
     )
     assert "https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest" in html

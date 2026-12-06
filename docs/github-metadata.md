@@ -7,7 +7,7 @@ These settings are applied in GitHub repository settings or the repository About
 Description:
 
 ```text
-Open source Windows app for splitting large CSV, TXT, XML, and log files into smaller Excel-friendly parts.
+Open source app for Windows, macOS, and Linux for splitting large CSV, TXT, XML, and log files into smaller Excel-friendly parts.
 ```
 
 Website:
@@ -51,6 +51,6 @@ Suggested preview text:
 
 ```text
 CSV Splitter
-Open Source Large CSV File Splitter for Windows
-Download for Windows
+Open Source Large CSV File Splitter for Windows, macOS, and Linux
+Download for Windows, macOS, or Linux
 ```

@@ -1,8 +1,8 @@
-# CSV Splitter: Open Source Large CSV File Splitter for Windows
+# CSV Splitter: Open Source Large CSV File Splitter for Windows, macOS, and Linux
 
 CSV Splitter is a free, open-source desktop app for splitting large CSV, TXT, XML, and log files into smaller parts that are easier to open in Excel and other tools.
 
-[Download the latest Windows executable from CNB](https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest) or run from source with Python. CNB is the primary repository and GitHub is the backup mirror.
+[Download the latest release for Windows, macOS, or Linux from CNB](https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest) or run from source with Python. CNB is the primary repository and GitHub is the backup mirror.
 
 [CNB primary repository](https://cnb.cool/CodeAnt-2026/CSV-Splitter) | [GitHub backup](https://github.com/mobilEKG/CSV-Splitter) | [中文说明](README.zh-CN.md)
 
@@ -15,7 +15,7 @@ Use it when you need to:
 - Split a large CSV file before Excel's 1,048,576-row worksheet limit gets in the way.
 - Break large text-based exports into smaller numbered files.
 - Keep the original header row at the top of every generated part.
-- Use a simple Windows desktop GUI instead of command-line scripts.
+- Use a simple desktop GUI on Windows, macOS, or Linux instead of command-line scripts.
 
 ## Screenshot
 
@@ -28,7 +28,7 @@ Use it when you need to:
 - Optionally copy the source header row into every generated part.
 - Prevent accidental overwrites of existing output files.
 - Cancel long-running line counts or split jobs.
-- Build a standalone Windows executable with PyInstaller.
+- Build standalone packages for Windows, macOS, and Linux with PyInstaller.
 
 ## Download For Windows
 
@@ -59,7 +59,7 @@ The package is built on Debian 12 to support older glibc-based Linux distributio
 
 ## Run From Source
 
-Install the required Python dependencies with:
+Install Python 3.11 or later, then install the required dependencies with:
 
 ```bash
 pip install -r requirements.txt
@@ -74,6 +74,13 @@ python csv-splitter.py
 Set "Lines per file" below your target row limit. When "Include header in each part" is enabled, the header row is added to each output file in addition to the selected data-line count.
 
 For `.csv` files, a quoted field that contains line breaks stays in one output file and counts as one row. Other file types are split by physical line.
+
+## Limitations
+
+- Input files must be UTF-8 text. A UTF-8 byte order mark is fine. Files saved in other encodings, such as Windows-1252 or GBK, stop with a decode error.
+- For `.csv` files, a double quote inside a field that is not itself quoted, such as `1,12" ruler`, is not valid CSV and can join rows.
+- Running from source needs Python 3.11 or later. Release builds use Python 3.11.
+- The macOS package supports Apple Silicon only. The Linux package supports x86_64 only.
 
 ## Build A Windows Executable
 
