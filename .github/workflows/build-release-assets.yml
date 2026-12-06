@@ -54,8 +54,9 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    # macos-14 is the native Apple Silicon runner used by this project.
-    runs-on: macos-14
+    # macos-15 is the native Apple Silicon runner. GitHub retired macos-14
+    # (jobs on it now fail with "configuration is not supported").
+    runs-on: macos-15
     steps:
       - name: Check out release tag
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

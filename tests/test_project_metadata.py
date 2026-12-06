@@ -73,7 +73,9 @@ def test_github_release_workflow_builds_native_windows_and_macos_assets():
         encoding="utf-8"
     )
 
-    assert "windows-2022" in workflow
+    # macos-14 was retired by GitHub; the Apple Silicon job must use macos-15.
+    assert "runs-on: macos-15" in workflow
+    assert "runs-on: macos-14" not in workflow
     assert "macos-14" in workflow
     assert "scripts/package_macos.sh" in workflow
     assert "CSV_Splitter_windows.exe" in workflow
