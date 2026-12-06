@@ -3,8 +3,7 @@ set -eu
 
 # Build the arm64 PyInstaller executable and wrap it in a Finder-openable app.
 # The script must run on macOS because PyInstaller does not cross-compile macOS
-# binaries from the hosted Linux CNB runners. A custom CNB Mac runner is needed
-# before this script can be called directly by the CNB release pipeline.
+# binaries. The GitHub release workflow runs it on a macos-15 runner.
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 DIST_DIR=${DIST_DIR:-"$ROOT_DIR/dist"}
