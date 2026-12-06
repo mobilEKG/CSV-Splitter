@@ -10,6 +10,12 @@ CancelCallback = Callable[[], bool]
 # Batch progress notifications while still checking cancellation per line.
 PROGRESS_BATCH_SIZE = 1000
 
+# Upper bound on physical lines in one quoted CSV record. A real multiline
+# field rarely needs more than a few lines. A larger count almost always means
+# a stray or unclosed quote, which would otherwise make the splitter hold the
+# rest of the file in memory as a single record.
+MAX_RECORD_LINES = 10000
+
 
 class SplitCancelled(RuntimeError):
     """Raised when a split operation is cancelled before completion."""
@@ -20,7 +26,12 @@ def _is_csv_path(file_path: str) -> bool:
     return os.path.splitext(file_path)[1].lower() == ".csv"
 
 
-def _iter_records(lines: Iterable[str], quote_aware: bool) -> Iterator[Tuple[str, int]]:
+def _iter_records(
+    lines: Iterable[str],
+    quote_aware: bool,
+    check_cancelled: Optional[Callable[[], None]] = None,
+    max_record_lines: Optional[int] = None,
+) -> Iterator[Tuple[str, int]]:
     """Group physical lines into logical records.
 
     Yields ``(record_text, physical_line_count)``.
@@ -29,20 +40,44 @@ def _iter_records(lines: Iterable[str], quote_aware: bool) -> Iterator[Tuple[str
     balanced. RFC 4180 escapes a quote inside a quoted field as ``""``, which
     keeps the count even, so an odd running count means a quoted field is still
     open and the line break belongs to the field. The original text is yielded
-    unchanged, so delimiters, quoting, and line endings are preserved.
+    unchanged, so delimiters and quoting are preserved. Line endings follow
+    Python text mode, the same as for plain line splitting.
 
-    Risk: a malformed file with an unclosed quote is treated as one long final
-    record. No data is lost, but that part can be larger than requested.
+    ``check_cancelled`` runs for every physical line, so Cancel still works
+    while a long quoted record is being collected.
+
+    Risk: a stray or unclosed quote would join every following line into one
+    record. When a record grows past ``max_record_lines`` lines, ValueError is
+    raised with the line where the record started, so the user can fix the
+    file instead of getting one huge part. An unclosed quote within the limit
+    at end of file is emitted as the last record, so no data is lost.
     """
     if not quote_aware:
         for line in lines:
             yield line, 1
         return
 
+    # Read the module constant at call time so it can be tuned in one place.
+    if max_record_lines is None:
+        max_record_lines = MAX_RECORD_LINES
+
     buffer: List[str] = []
     open_quote = False
+    record_start_line = 1
+    line_number = 0
     for line in lines:
+        if check_cancelled:
+            check_cancelled()
+        line_number += 1
+        if not buffer:
+            record_start_line = line_number
         buffer.append(line)
+        if len(buffer) > max_record_lines:
+            raise ValueError(
+                f"A quoted field that starts on line {record_start_line} is "
+                f"not closed after {max_record_lines:,} lines. Check the file "
+                "for a stray or unclosed double quote."
+            )
         # Odd number of quotes on this line flips the open or closed state.
         if line.count('"') % 2 == 1:
             open_quote = not open_quote
@@ -178,7 +213,11 @@ def split_csv_file(
         with open(file_path, "r", encoding=encoding) as f:
             # CSV files are grouped into whole records so a quoted field with
             # an embedded line break is never cut across two output files.
-            records = _iter_records(f, quote_aware=_is_csv_path(file_path))
+            records = _iter_records(
+                f,
+                quote_aware=_is_csv_path(file_path),
+                check_cancelled=check_cancelled,
+            )
 
             header = ""
             if include_header:

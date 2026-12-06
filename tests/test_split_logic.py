@@ -261,3 +261,36 @@ def test_split_text_file_ignores_quotes(tmp_path):
 
     assert len(output_files) == 3
     assert (tmp_path / "log_1_of_3.txt").read_text() == 'a "quote\n'
+
+
+def test_split_csv_file_cancel_works_inside_unclosed_quote(tmp_path):
+    # A stray quote on line 2 opens a record that never closes. Cancel must
+    # still fire while that record is being collected, not after EOF.
+    input_file = tmp_path / "stray.csv"
+    input_file.write_text('id,note\n1,"open\n' + "".join(f"{i},x\n" for i in range(5000)))
+    calls = 0
+
+    def should_cancel():
+        nonlocal calls
+        calls += 1
+        return calls > 100
+
+    with pytest.raises(SplitCancelled):
+        split_csv_file(str(input_file), lines_per_file=10, should_cancel=should_cancel)
+
+    # Cancelled long before the 5,002 lines were read, and nothing is left.
+    assert calls == 101
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["stray.csv"]
+
+
+def test_split_csv_file_rejects_record_over_line_limit(tmp_path, monkeypatch):
+    # An unclosed quote that runs past the limit fails with a clear error
+    # instead of producing one huge part.
+    monkeypatch.setattr(split_logic, "MAX_RECORD_LINES", 3)
+    input_file = tmp_path / "stray.csv"
+    input_file.write_text('id,note\n1,ok\n2,"open\n3,x\n4,x\n5,x\n')
+
+    with pytest.raises(ValueError, match="starts on line 3"):
+        split_csv_file(str(input_file), lines_per_file=1)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["stray.csv"]

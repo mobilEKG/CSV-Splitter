@@ -138,6 +138,12 @@ class CSVSplitter(QWidget):
         section2_layout.addLayout(line_input_layout)
         self.line_input = NumberLineEdit(self)
         self.line_input.setValue(self.DEFAULT_LINES_PER_FILE)
+        # For .csv files the splitter counts records: a quoted field with a
+        # line break makes one record that spans several physical lines.
+        self.line_input.setToolTip(
+            "Data rows per output file. For .csv files, a row with a quoted "
+            "line break counts as one row."
+        )
         line_input_layout.addWidget(QLabel("Lines per file:"))
         line_input_layout.addWidget(self.line_input)
 
