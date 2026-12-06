@@ -5,11 +5,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_readme_keeps_primary_positioning_and_download_cta():
-    # Keep the shared default README English for both the CNB primary and the GitHub backup.
+    # Keep the default README English; GitHub is the only repository.
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
     assert readme.startswith("# CSV Splitter: Open Source Large CSV File Splitter for Windows, macOS, and Linux")
-    assert "Download the latest release for Windows, macOS, or Linux from CNB" in readme
+    assert "Download the latest release for Windows, macOS, or Linux" in readme
+    assert "https://github.com/mobilEKG/CSV-Splitter/releases/latest" in readme
+    assert "cnb.cool" not in readme
     assert "1,048,576 rows" in readme
     assert "large CSV file" in readme
     assert "https://github.com/mobilEKG/CSV-Splitter" in readme
@@ -23,7 +25,7 @@ def test_readme_keeps_primary_positioning_and_download_cta():
 def test_english_readme_alias_matches_current_release_documentation():
     readme = (ROOT / "README.en.md").read_text(encoding="utf-8")
 
-    assert "CNB is the primary repository" in readme
+    assert "cnb.cool" not in readme
     assert "CSV_Splitter_macos.zip" in readme
     assert "CSV_Splitter_linux.zip" in readme
     assert "scripts/package_linux.sh" in readme
@@ -51,21 +53,15 @@ def test_chinese_readme_is_available_as_a_linked_translation():
     assert "https://github.com/mobilEKG/CSV-Splitter" in chinese_readme
 
 
-def test_cnb_pipeline_covers_review_main_and_release_events():
-    pipeline = (ROOT / ".cnb.yml").read_text(encoding="utf-8")
+def test_github_test_workflow_runs_pytest_on_pull_requests_and_main():
+    # GitHub Actions replaced the CNB pipeline as the only CI.
+    assert not (ROOT / ".cnb.yml").exists()
+    workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
 
-    assert "pull_request:" in pipeline
-    assert "  push:" in pipeline
-    assert "  tag_push:" in pipeline
-    assert "cnbcool/attachments:latest" in pipeline
-    assert "scripts/package_linux.sh" in pipeline
-    assert "CSV_Splitter_macos.zip" in pipeline
-    assert "CSV_Splitter_linux.zip" in pipeline
-    assert "python:3.11-slim-bookworm" in pipeline
-    assert "releases/download/${CNB_BRANCH}" in pipeline
-    assert "Fetch cross platform packages" in pipeline
-    assert "Timed out waiting for GitHub asset" in pipeline
-    assert "CSV_Splitter_macos\"" not in pipeline
+    assert "pull_request:" in workflow
+    assert "push:" in workflow
+    assert "python -m pytest -q" in workflow
+    assert "QT_QPA_PLATFORM: offscreen" in workflow
 
 
 def test_github_release_workflow_builds_native_windows_and_macos_assets():
@@ -122,8 +118,8 @@ def test_landing_page_has_search_and_social_metadata():
         'property="og:title" content="CSV Splitter: Open Source Large CSV File Splitter for Windows, macOS, and Linux"'
         in html
     )
-    assert "https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest" in html
-    assert "https://cnb.cool/CodeAnt-2026/CSV-Splitter" in html
+    assert "https://github.com/mobilEKG/CSV-Splitter/releases/latest" in html
+    assert "cnb.cool" not in html
     assert "Split files before Excel's 1,048,576-row limit gets in the way" in html
 
 

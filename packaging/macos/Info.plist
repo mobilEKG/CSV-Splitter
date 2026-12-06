@@ -10,7 +10,7 @@
 	<key>CFBundleIconFile</key>
 	<string>app_icon.icns</string>
 	<key>CFBundleIdentifier</key>
-	<string>cool.cnb.CodeAnt2026.CSVSplitter</string>
+	<string>io.github.mobilekg.CSVSplitter</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>

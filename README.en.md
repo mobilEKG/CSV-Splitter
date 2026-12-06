@@ -2,9 +2,9 @@
 
 CSV Splitter is a free, open-source desktop app for splitting large CSV, TXT, XML, and log files into smaller parts that are easier to open in Excel and other tools.
 
-[Download the latest release for Windows, macOS, or Linux from CNB](https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest) or run from source with Python. CNB is the primary repository and GitHub is the backup mirror.
+[Download the latest release for Windows, macOS, or Linux](https://github.com/mobilEKG/CSV-Splitter/releases/latest) or run from source with Python.
 
-[CNB primary repository](https://cnb.cool/CodeAnt-2026/CSV-Splitter) | [GitHub backup](https://github.com/mobilEKG/CSV-Splitter) | [中文说明](README.zh-CN.md)
+[GitHub repository](https://github.com/mobilEKG/CSV-Splitter) | [中文说明](README.zh-CN.md)
 
 ## Why Use CSV Splitter?
 
@@ -32,7 +32,7 @@ Use it when you need to:
 
 ## Download For Windows
 
-1. Open the [latest CNB release](https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest).
+1. Open the [latest release](https://github.com/mobilEKG/CSV-Splitter/releases/latest).
 2. Download `CSV_Splitter_windows.exe`.
 3. Run the executable and select the file you want to split.
 
@@ -40,7 +40,7 @@ Use it when you need to:
 
 The macOS package currently supports Apple Silicon Macs only.
 
-1. Open the [latest CNB release](https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest).
+1. Open the [latest release](https://github.com/mobilEKG/CSV-Splitter/releases/latest).
 2. Download `CSV_Splitter_macos.zip`.
 3. Open the ZIP, then double-click `CSV Splitter.app`.
 4. If macOS shows a security warning, Control-click the app, choose Open, and confirm.
@@ -51,7 +51,7 @@ The ZIP is required because a direct download of a bare executable can lose its 
 
 The Linux package supports x86_64 Linux.
 
-1. Open the [latest CNB release](https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest).
+1. Open the [latest release](https://github.com/mobilEKG/CSV-Splitter/releases/latest).
 2. Download `CSV_Splitter_linux.zip`.
 3. Extract the ZIP and run `./CSV_Splitter_linux` from the extracted directory.
 
@@ -97,7 +97,7 @@ Run this on an Apple Silicon Mac with Python and the dependencies installed:
 sh scripts/package_macos.sh
 ```
 
-The script creates `dist/CSV_Splitter_macos.zip`. CNB hosted Linux runners cannot cross-build this package.
+The script creates `dist/CSV_Splitter_macos.zip`. It must run on macOS, because PyInstaller cannot cross-build macOS packages.
 
 ## Build A Linux Package
 

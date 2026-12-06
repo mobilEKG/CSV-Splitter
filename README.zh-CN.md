@@ -2,9 +2,9 @@
 
 CSV Splitter 是一个免费开源的桌面应用，支持 Windows、macOS 和 Linux，可以把大型 CSV、TXT、XML 和日志文件拆分成更小的文件，方便在 Excel 和其他工具中打开、检查和分享。
 
-[CNB 主仓库](https://cnb.cool/CodeAnt-2026/CSV-Splitter) | [GitHub 备份](https://github.com/mobilEKG/CSV-Splitter) | [English README](README.md)
+[GitHub 仓库](https://github.com/mobilEKG/CSV-Splitter) | [English README](README.md)
 
-[下载最新版本（CNB 主仓库）](https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest) 或使用 Python 从源代码运行。CNB 是主仓库，GitHub 仅作为备份。
+[下载适用于 Windows、macOS 或 Linux 的最新版本](https://github.com/mobilEKG/CSV-Splitter/releases/latest) 或使用 Python 从源代码运行。
 
 ## 为什么需要 CSV Splitter
 
@@ -32,7 +32,7 @@ Microsoft Excel 工作表最多支持 1,048,576 行。如果源文件超过这�
 
 ## Windows 下载
 
-1. 打开 [CNB 最新版本](https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest)。
+1. 打开 [最新版本](https://github.com/mobilEKG/CSV-Splitter/releases/latest)。
 2. 下载 `CSV_Splitter_windows.exe`。
 3. 运行程序并选择要拆分的文件。
 
@@ -40,7 +40,7 @@ Microsoft Excel 工作表最多支持 1,048,576 行。如果源文件超过这�
 
 当前 macOS 版本仅支持 Apple Silicon Mac。
 
-1. 打开 [CNB 最新版本](https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest)。
+1. 打开 [最新版本](https://github.com/mobilEKG/CSV-Splitter/releases/latest)。
 2. 下载 `CSV_Splitter_macos.zip`。
 3. 打开 ZIP，然后双击 `CSV Splitter.app`。
 4. 如果 macOS 显示安全提示，请按住 Control 键点击应用，选择“打开”，然后确认。
@@ -51,7 +51,7 @@ Microsoft Excel 工作表最多支持 1,048,576 行。如果源文件超过这�
 
 Linux 安装包支持 x86_64 架构。
 
-1. 打开 [CNB 最新版本](https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest)。
+1. 打开 [最新版本](https://github.com/mobilEKG/CSV-Splitter/releases/latest)。
 2. 下载 `CSV_Splitter_linux.zip`。
 3. 解压 ZIP，然后在解压目录中运行 `./CSV_Splitter_linux`。
 
@@ -97,7 +97,7 @@ pyinstaller csv-splitter.py --clean --noupx --noconsole --noconfirm --onefile --
 sh scripts/package_macos.sh
 ```
 
-脚本会生成 `dist/CSV_Splitter_macos.zip`。CNB 托管的 Linux 构建节点不能交叉构建 macOS 程序。
+脚本会生成 `dist/CSV_Splitter_macos.zip`。该脚本必须在 macOS 上运行，因为 PyInstaller 不能交叉构建 macOS 程序。
 
 ## 构建 Linux 安装包
 

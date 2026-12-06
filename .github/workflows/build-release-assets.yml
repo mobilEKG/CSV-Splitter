@@ -85,8 +85,8 @@ jobs:
           if-no-files-found: error
 
   build-linux:
-    # Build inside Debian 12 (bookworm), the same image CNB uses, so the
-    # executable keeps the old glibc baseline and runs on older distributions.
+    # Build inside Debian 12 (bookworm), so the executable keeps the old
+    # glibc baseline and runs on older distributions.
     # A plain ubuntu-latest build would link against a newer glibc.
     runs-on: ubuntu-latest
     container:
@@ -96,8 +96,8 @@ jobs:
         run: |
           set -eu
           export DEBIAN_FRONTEND=noninteractive
-          # Same packages as .cnb.yml: PyInstaller needs binutils, the script
-          # needs zip, and PySide6 needs the X11/GL libraries to be bundled.
+          # PyInstaller needs binutils, the script needs zip, and PySide6
+          # needs the X11/GL libraries to be bundled.
           apt-get update
           apt-get install -y --no-install-recommends \
             binutils \
@@ -179,7 +179,7 @@ jobs:
           fi
           echo "tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Publish GitHub backup release
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
@@ -188,7 +188,7 @@ jobs:
           set -eu
           tag="$RELEASE_TAG"
           title="CSV Splitter ${tag}"
-          notes="CSV Splitter ${tag} release. This GitHub backup workflow builds the Windows executable, the Apple Silicon macOS ZIP, and the x86_64 Linux ZIP."
+          notes="CSV Splitter ${tag} release. This workflow builds the Windows executable, the Apple Silicon macOS ZIP, and the x86_64 Linux ZIP."
           if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "${tag}" release/CSV_Splitter_windows.exe release/CSV_Splitter_macos.zip release/CSV_Splitter_linux.zip \
               --repo "${GITHUB_REPOSITORY}" --clobber
