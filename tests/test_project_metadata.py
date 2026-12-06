@@ -80,6 +80,10 @@ def test_github_release_workflow_builds_native_windows_and_macos_assets():
     assert "scripts/package_macos.sh" in workflow
     assert "CSV_Splitter_windows.exe" in workflow
     assert "CSV_Splitter_macos.zip" in workflow
+    # The Linux asset is built in Debian 12 to keep the glibc baseline.
+    assert "python:3.11-slim-bookworm" in workflow
+    assert "scripts/package_linux.sh" in workflow
+    assert "release/CSV_Splitter_linux.zip" in workflow
     assert "gh release" in workflow
 
 
