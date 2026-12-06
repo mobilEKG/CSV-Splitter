@@ -73,6 +73,8 @@ python csv-splitter.py
 
 Set "Lines per file" below your target row limit. When "Include header in each part" is enabled, the header row is added to each output file in addition to the selected data-line count.
 
+For `.csv` files, a quoted field that contains line breaks stays in one output file and counts as one row. Other file types are split by physical line.
+
 ## Build A Windows Executable
 
 ```bash

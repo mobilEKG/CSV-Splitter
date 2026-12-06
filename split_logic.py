@@ -1,6 +1,6 @@
 import os
 import uuid
-from typing import Callable, List, Optional
+from typing import Callable, Iterable, Iterator, List, Optional, Tuple
 
 
 ProgressCallback = Callable[[int], None]
@@ -13,6 +13,46 @@ PROGRESS_BATCH_SIZE = 1000
 
 class SplitCancelled(RuntimeError):
     """Raised when a split operation is cancelled before completion."""
+
+
+def _is_csv_path(file_path: str) -> bool:
+    """Return True when the file should be split by CSV records, not lines."""
+    return os.path.splitext(file_path)[1].lower() == ".csv"
+
+
+def _iter_records(lines: Iterable[str], quote_aware: bool) -> Iterator[Tuple[str, int]]:
+    """Group physical lines into logical records.
+
+    Yields ``(record_text, physical_line_count)``.
+
+    When ``quote_aware`` is True, a record ends only when its double quotes are
+    balanced. RFC 4180 escapes a quote inside a quoted field as ``""``, which
+    keeps the count even, so an odd running count means a quoted field is still
+    open and the line break belongs to the field. The original text is yielded
+    unchanged, so delimiters, quoting, and line endings are preserved.
+
+    Risk: a malformed file with an unclosed quote is treated as one long final
+    record. No data is lost, but that part can be larger than requested.
+    """
+    if not quote_aware:
+        for line in lines:
+            yield line, 1
+        return
+
+    buffer: List[str] = []
+    open_quote = False
+    for line in lines:
+        buffer.append(line)
+        # Odd number of quotes on this line flips the open or closed state.
+        if line.count('"') % 2 == 1:
+            open_quote = not open_quote
+        if not open_quote:
+            yield "".join(buffer), len(buffer)
+            buffer = []
+
+    if buffer:
+        # Unclosed quote at end of file: emit what is left as the last record.
+        yield "".join(buffer), len(buffer)
 
 
 def count_lines(
@@ -63,7 +103,9 @@ def split_csv_file(
     file_path: str
         Path to the input CSV (or text) file.
     lines_per_file: int
-        Maximum number of lines (excluding header) in each split file.
+        Maximum number of records (excluding header) in each split file. For
+        ``.csv`` files a record can span several physical lines when a quoted
+        field contains line breaks. For other files a record is one line.
     include_header: bool, default True
         Whether to include the first line of the source file at the top of each
         split file.
@@ -134,22 +176,29 @@ def split_csv_file(
 
     try:
         with open(file_path, "r", encoding=encoding) as f:
-            header = f.readline() if include_header else ""
-            if include_header and header:
-                report_progress(1)
+            # CSV files are grouped into whole records so a quoted field with
+            # an embedded line break is never cut across two output files.
+            records = _iter_records(f, quote_aware=_is_csv_path(file_path))
+
+            header = ""
+            if include_header:
+                header, header_line_count = next(records, ("", 0))
+                if header:
+                    report_progress(header_line_count)
 
             file_index = 1
             lines_in_part = 0
 
-            for line in f:
+            for record, physical_lines in records:
                 check_cancelled()
                 if active_output_file is None:
                     active_output_file = open_part(file_index, header)
                     lines_in_part = 0
 
-                active_output_file.write(line)
+                active_output_file.write(record)
                 lines_in_part += 1
-                report_progress(1)
+                # Progress stays in physical lines to match count_lines().
+                report_progress(physical_lines)
 
                 if lines_in_part >= lines_per_file:
                     active_output_file.close()
