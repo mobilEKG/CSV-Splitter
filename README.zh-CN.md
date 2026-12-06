@@ -79,7 +79,7 @@ python csv-splitter.py
 
 - 支持的编码：UTF-8（带或不带 BOM）、Windows-1252、GB18030 和 GBK、Big5、Shift_JIS 以及 ISO-8859-1。请在 Encoding 中选择编码。输出文件使用相同的编码，UTF-8 输出文件不带 BOM。
 - 输出文件保留源文件的换行符（CRLF 或 LF）。
-- 对于 `.csv` 文件，未加引号的字段中出现双引号（例如 `1,12" ruler`）不符合 CSV 规范，可能导致多行被合并。
+- 对于 `.csv` 文件，未加引号的字段中出现双引号（例如 `1,12" ruler`）不符合 CSV 规范，可能导致多行被合并。如果文件结束时引号仍未闭合，拆分会停止，并提示引号开始的行号。
 - 从源代码运行需要 Python 3.11 或更高版本。发布版本使用 Python 3.11 构建。
 - macOS 安装包仅支持 Apple Silicon，Linux 安装包仅支持 x86_64。
 

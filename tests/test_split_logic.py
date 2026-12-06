@@ -241,15 +241,37 @@ def test_split_csv_file_progress_counts_physical_lines_for_multiline_records(tmp
     assert sum(updates) == count_lines(str(input_file)) == 5
 
 
-def test_split_csv_file_unclosed_quote_keeps_remaining_data(tmp_path):
-    # Malformed input: the rest of the file becomes the last record, so no
-    # data is dropped.
+def test_split_csv_file_rejects_quote_open_at_end_of_file(tmp_path):
+    # Malformed input: the quote on line 3 never closes. The split stops,
+    # names that line, and leaves no output or temporary files.
     input_file = tmp_path / "broken.csv"
     input_file.write_text('id,note\n1,ok\n2,"open\n3,x\n')
 
+    with pytest.raises(ValueError, match="starts on line 3 is not closed before the end"):
+        split_csv_file(str(input_file), lines_per_file=1)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["broken.csv"]
+
+
+def test_split_csv_file_rejects_open_quote_in_header(tmp_path):
+    input_file = tmp_path / "header.csv"
+    input_file.write_text('id,"note\n1,ok\n')
+
+    with pytest.raises(ValueError, match="starts on line 1"):
+        split_csv_file(str(input_file), lines_per_file=1)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["header.csv"]
+
+
+def test_split_csv_file_accepts_quote_closed_on_last_line_without_newline(tmp_path):
+    # A file can end without a final newline. A quote that closes on that
+    # last line is valid and must not raise.
+    input_file = tmp_path / "end.csv"
+    input_file.write_text('id,note\n1,"a\nb"')
+
     split_csv_file(str(input_file), lines_per_file=1)
 
-    assert (tmp_path / "broken_2_of_2.csv").read_text() == 'id,note\n2,"open\n3,x\n'
+    assert (tmp_path / "end_1_of_1.csv").read_text() == 'id,note\n1,"a\nb"'
 
 
 def test_split_text_file_ignores_quotes(tmp_path):
