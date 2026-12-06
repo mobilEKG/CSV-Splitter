@@ -79,7 +79,7 @@ For `.csv` files, a quoted field that contains line breaks stays in one output f
 
 - Supported encodings: UTF-8 (with or without a byte order mark), Windows-1252, GB18030 and GBK, Big5, Shift_JIS, and ISO-8859-1. Choose the encoding under Encoding. Output parts use the same encoding, and UTF-8 parts have no byte order mark.
 - Output parts keep the source line endings (CRLF or LF).
-- For `.csv` files, a double quote inside a field that is not itself quoted, such as `1,12" ruler`, is not valid CSV and can join rows.
+- For `.csv` files, a double quote inside a field that is not itself quoted, such as `1,12" ruler`, is not valid CSV and can join rows. If a quote is still open at the end of the file, the split stops with an error that names the line where the quote opened.
 - Running from source needs Python 3.11 or later. Release builds use Python 3.11.
 - The macOS package supports Apple Silicon only. The Linux package supports x86_64 only.
 

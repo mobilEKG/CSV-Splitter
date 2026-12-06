@@ -49,8 +49,10 @@ def _iter_records(
     Risk: a stray or unclosed quote would join every following line into one
     record. When a record grows past ``max_record_lines`` lines, ValueError is
     raised with the line where the record started, so the user can fix the
-    file instead of getting one huge part. An unclosed quote within the limit
-    at end of file is emitted as the last record, so no data is lost.
+    file instead of getting one huge part. A quote that is still open at end
+    of file also raises ValueError with that line, because the file is not
+    valid CSV and splitting it would hide the problem. split_csv_file then
+    removes its temporary parts, so no partial output is left.
     """
     if not quote_aware:
         for line in lines:
@@ -86,8 +88,12 @@ def _iter_records(
             buffer = []
 
     if buffer:
-        # Unclosed quote at end of file: emit what is left as the last record.
-        yield "".join(buffer), len(buffer)
+        # Lines are left only when a quote is still open at end of file.
+        raise ValueError(
+            f"A quoted field that starts on line {record_start_line} is not "
+            "closed before the end of the file. Check the file for a stray "
+            "or unclosed double quote."
+        )
 
 
 def count_lines(
