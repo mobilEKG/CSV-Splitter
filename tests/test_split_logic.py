@@ -294,3 +294,41 @@ def test_split_csv_file_rejects_record_over_line_limit(tmp_path, monkeypatch):
         split_csv_file(str(input_file), lines_per_file=1)
 
     assert sorted(p.name for p in tmp_path.iterdir()) == ["stray.csv"]
+
+
+def test_split_csv_file_keeps_crlf_line_endings(tmp_path):
+    input_file = tmp_path / "crlf.csv"
+    input_file.write_bytes(b'id,note\r\n1,"a\r\nb"\r\n2,c\r\n')
+
+    split_csv_file(str(input_file), lines_per_file=1)
+
+    assert (tmp_path / "crlf_1_of_2.csv").read_bytes() == b'id,note\r\n1,"a\r\nb"\r\n'
+    assert (tmp_path / "crlf_2_of_2.csv").read_bytes() == b"id,note\r\n2,c\r\n"
+
+
+def test_count_lines_matches_split_progress_for_crlf(tmp_path):
+    input_file = tmp_path / "crlf.csv"
+    input_file.write_bytes(b"id\r\n1\r\n2\r\n")
+    updates = []
+
+    split_csv_file(str(input_file), lines_per_file=1, progress_callback=updates.append)
+
+    assert sum(updates) == count_lines(str(input_file)) == 3
+
+
+@pytest.mark.parametrize(
+    "encoding, text",
+    [
+        ("cp1252", "name\ncaf\u00e9\n"),
+        ("gb18030", "\u540d\u79f0\n\u4e2d\u6587\n"),
+    ],
+)
+def test_split_csv_file_reads_and_writes_selected_encoding(tmp_path, encoding, text):
+    input_file = tmp_path / "enc.csv"
+    input_file.write_bytes(text.encode(encoding))
+
+    split_csv_file(str(input_file), lines_per_file=1, encoding=encoding)
+
+    header, row = text.splitlines()
+    # Parts keep the source encoding, so Excel opens them the same way.
+    assert (tmp_path / "enc_1_of_1.csv").read_bytes() == f"{header}\n{row}\n".encode(encoding)

@@ -5,6 +5,8 @@ set -eu
 # deliberate: building on a newer distribution can make the executable fail
 # on older Linux systems because glibc is not backward compatible.
 # ZIP is deliberate too: direct downloads commonly lose the executable mode.
+# The window icon is the PNG: Qt on Linux usually cannot read .icns, and
+# PyInstaller ignores --icon for Linux executables.
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 DIST_DIR=${DIST_DIR:-"$ROOT_DIR/dist"}
@@ -33,8 +35,7 @@ rm -f "$RAW_BINARY" "$ZIP_PATH"
     --onefile \
     --windowed \
     --name CSV_Splitter_linux \
-    --icon "$ROOT_DIR/app_icon.ico" \
-    --add-data "$ROOT_DIR/app_icon.icns:." \
+    --add-data "$ROOT_DIR/app_icon.png:." \
     "$ROOT_DIR/csv-splitter.py"
 
 test -f "$RAW_BINARY"
