@@ -62,6 +62,7 @@ def install_fake_pyside(monkeypatch):
         "QCheckBox",
         "QProgressBar",
         "QHBoxLayout",
+        "QComboBox",
     ):
         setattr(qtwidgets, name, object)
     qtwidgets.QWidget = FakeWidget
@@ -177,7 +178,7 @@ def test_close_event_cancels_and_waits_for_running_count(monkeypatch):
 def test_count_worker_emits_cancelled_when_count_lines_is_cancelled(monkeypatch):
     gui = load_gui_module(monkeypatch)
 
-    def fake_count_lines(file_path, should_cancel=None):
+    def fake_count_lines(file_path, encoding=None, should_cancel=None):
         assert file_path == "sample.csv"
         assert should_cancel()
         raise gui.SplitCancelled("cancelled")
@@ -214,9 +215,13 @@ def test_clear_count_worker_disables_cancel_and_reenables_selection(monkeypatch)
     splitter.count_worker = FakeCountWorker()
     splitter.cancel_button = FakeControl(enabled=True)
     splitter.select_button = FakeControl(enabled=False)
+    splitter.encoding_combo = FakeControl(enabled=False)
     splitter.is_closing = False
 
     splitter.clear_count_worker()
+
+    # The encoding choice is locked while counting and unlocked after.
+    assert splitter.encoding_combo.enabled
 
     assert splitter.count_thread is None
     assert splitter.count_worker is None
@@ -231,3 +236,59 @@ def test_split_terminal_handlers_suppress_messages_during_close(monkeypatch):
 
     splitter.handle_split_cancelled()
     splitter.handle_split_error("boom")
+
+
+def test_count_worker_passes_selected_encoding(monkeypatch):
+    gui = load_gui_module(monkeypatch)
+    seen = {}
+
+    def fake_count_lines(file_path, encoding=None, should_cancel=None):
+        seen["encoding"] = encoding
+        return 3
+
+    monkeypatch.setattr(gui, "count_lines", fake_count_lines)
+    worker = gui.CountLinesWorker("sample.csv", "gb18030")
+    results = []
+    worker.finished.connect(lambda *args: results.append(args))
+
+    worker.run()
+
+    assert seen["encoding"] == "gb18030"
+    assert results == [("sample.csv", 3)]
+
+
+def test_count_worker_decode_error_suggests_another_encoding(monkeypatch):
+    gui = load_gui_module(monkeypatch)
+
+    def fake_count_lines(file_path, encoding=None, should_cancel=None):
+        raise UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid continuation byte")
+
+    monkeypatch.setattr(gui, "count_lines", fake_count_lines)
+    worker = gui.CountLinesWorker("data/sample.csv")
+    errors = []
+    worker.error.connect(lambda *args: errors.append(args))
+
+    worker.run()
+
+    assert errors[0][0] == "data/sample.csv"
+    assert "Could not read sample.csv as utf-8" in errors[0][1]
+    assert "Encoding" in errors[0][1]
+
+
+def test_platform_icon_uses_png_on_linux(monkeypatch):
+    gui = load_gui_module(monkeypatch)
+    paths = []
+    monkeypatch.setattr(gui, "QIcon", lambda path: paths.append(path) or path)
+    monkeypatch.setattr(gui.sys, "platform", "linux")
+
+    gui.get_platform_icon()
+
+    assert paths[-1].endswith("app_icon.png")
+
+
+def test_gui_offers_windows_code_pages(monkeypatch):
+    gui = load_gui_module(monkeypatch)
+    codecs = [codec for _label, codec in gui.ENCODINGS]
+
+    assert "cp932" in codecs
+    assert "cp950" in codecs

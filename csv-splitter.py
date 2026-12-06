@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QHBoxLayout,
+    QComboBox,
 )
 from PySide6.QtGui import QIcon
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
@@ -19,14 +20,44 @@ from number_input import NumberLineEdit
 from split_logic import SplitCancelled, count_lines, split_csv_file
 
 
+# Encodings offered in the GUI: (label, Python codec name).
+# "utf-8-sig" reads UTF-8 with or without a byte order mark. GB18030 is a
+# superset of GBK and GB2312. Latin-1 never fails to decode, so it is a last
+# resort for unknown single-byte files, but non-Latin text will look wrong.
+# Big5 and Shift_JIS use the Windows code pages (cp950, cp932), which Excel
+# and Windows write. They are supersets of strict big5 and shift_jis, so
+# characters such as ① and ～ also decode.
+ENCODINGS = [
+    ("UTF-8", "utf-8-sig"),
+    ("Windows-1252 (Western European)", "cp1252"),
+    ("GB18030 / GBK (Simplified Chinese)", "gb18030"),
+    ("Big5 (Traditional Chinese)", "cp950"),
+    ("Shift_JIS (Japanese)", "cp932"),
+    ("ISO-8859-1 (Latin-1)", "latin-1"),
+]
+DEFAULT_ENCODING = ENCODINGS[0][1]
+
+
+def describe_read_error(file_name, exc):
+    """Return a user message; decode errors suggest picking another encoding."""
+    if isinstance(exc, UnicodeDecodeError):
+        return (
+            f"Could not read {file_name} as {exc.encoding}.\n"
+            "The file may use another encoding. Choose it under Encoding "
+            "and the file is read again."
+        )
+    return f"Could not read {file_name}:\n{exc}"
+
+
 class CountLinesWorker(QObject):
     finished = Signal(str, int)
     cancelled = Signal(str)
     error = Signal(str, str)
 
-    def __init__(self, file_path):
+    def __init__(self, file_path, encoding=DEFAULT_ENCODING):
         super().__init__()
         self.file_path = file_path
+        self.encoding = encoding
         self.cancel_requested = False
 
     def request_cancel(self):
@@ -39,13 +70,17 @@ class CountLinesWorker(QObject):
                 self.file_path,
                 count_lines(
                     self.file_path,
+                    encoding=self.encoding,
                     should_cancel=lambda: self.cancel_requested,
                 ),
             )
         except SplitCancelled:
             self.cancelled.emit(self.file_path)
         except Exception as exc:
-            self.error.emit(self.file_path, str(exc))
+            self.error.emit(
+                self.file_path,
+                describe_read_error(os.path.basename(self.file_path), exc),
+            )
 
 
 class SplitFileWorker(QObject):
@@ -54,11 +89,18 @@ class SplitFileWorker(QObject):
     cancelled = Signal()
     error = Signal(str)
 
-    def __init__(self, file_path, lines_per_file, include_header):
+    def __init__(
+        self,
+        file_path,
+        lines_per_file,
+        include_header,
+        encoding=DEFAULT_ENCODING,
+    ):
         super().__init__()
         self.file_path = file_path
         self.lines_per_file = lines_per_file
         self.include_header = include_header
+        self.encoding = encoding
         self.cancel_requested = False
 
     def request_cancel(self):
@@ -71,6 +113,7 @@ class SplitFileWorker(QObject):
                 self.file_path,
                 self.lines_per_file,
                 self.include_header,
+                encoding=self.encoding,
                 progress_callback=self.progress.emit,
                 should_cancel=lambda: self.cancel_requested,
             )
@@ -78,7 +121,12 @@ class SplitFileWorker(QObject):
         except SplitCancelled:
             self.cancelled.emit()
         except Exception as exc:
-            self.error.emit(str(exc))
+            if isinstance(exc, UnicodeDecodeError):
+                self.error.emit(
+                    describe_read_error(os.path.basename(self.file_path), exc)
+                )
+            else:
+                self.error.emit(str(exc))
 
 
 class CSVSplitter(QWidget):
@@ -147,6 +195,21 @@ class CSVSplitter(QWidget):
         line_input_layout.addWidget(QLabel("Lines per file:"))
         line_input_layout.addWidget(self.line_input)
 
+        encoding_layout = QHBoxLayout()
+        section2_layout.addLayout(encoding_layout)
+        self.encoding_combo = QComboBox(self)
+        for label, codec in ENCODINGS:
+            self.encoding_combo.addItem(label, codec)
+        self.encoding_combo.setToolTip(
+            "Text encoding of the source file. Output parts use the same "
+            "encoding (UTF-8 parts are written without a byte order mark)."
+        )
+        # Reading the file again with the new encoding updates the line count
+        # and clears any earlier decode error.
+        self.encoding_combo.currentIndexChanged.connect(self.handle_encoding_changed)
+        encoding_layout.addWidget(QLabel("Encoding:"))
+        encoding_layout.addWidget(self.encoding_combo)
+
         self.include_header_checkbox = QCheckBox("Include header in each part")
         self.include_header_checkbox.setChecked(True)
         section2_layout.addWidget(self.include_header_checkbox)
@@ -174,6 +237,9 @@ class CSVSplitter(QWidget):
 
         self.file_path = ""
         self.total_lines = 0
+        # True only after the current file was counted with the current
+        # encoding, so Split never runs on a file that failed to decode.
+        self.file_ready = False
         self.count_thread = None
         self.count_worker = None
         self.split_thread = None
@@ -190,19 +256,36 @@ class CSVSplitter(QWidget):
         )
         if file_path:
             self.file_path = file_path
-            self.total_lines = 0
-            self.progress_bar.setValue(0)
-            self.file_label.setText(
-                f"Counting lines in {os.path.basename(file_path)}..."
-            )
-            self.select_button.setEnabled(False)
-            self.split_button.setEnabled(False)
-            self.cancel_button.setEnabled(True)
-            self.start_count_lines(file_path)
+            self.begin_count(file_path)
+
+    def selected_encoding(self):
+        return self.encoding_combo.currentData() or DEFAULT_ENCODING
+
+    def handle_encoding_changed(self, _index):
+        # Only re-read when a file is selected and no worker is running. The
+        # combo is disabled while a worker runs, so this is a safety check.
+        if self.file_path and not self.count_worker and not self.split_worker:
+            self.begin_count(self.file_path)
+
+    def set_inputs_enabled(self, enabled):
+        self.select_button.setEnabled(enabled)
+        self.encoding_combo.setEnabled(enabled)
+
+    def begin_count(self, file_path):
+        self.total_lines = 0
+        self.file_ready = False
+        self.progress_bar.setValue(0)
+        self.file_label.setText(
+            f"Counting lines in {os.path.basename(file_path)}..."
+        )
+        self.set_inputs_enabled(False)
+        self.split_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
+        self.start_count_lines(file_path)
 
     def start_count_lines(self, file_path):
         self.count_thread = QThread(self)
-        self.count_worker = CountLinesWorker(file_path)
+        self.count_worker = CountLinesWorker(file_path, self.selected_encoding())
         self.count_worker.moveToThread(self.count_thread)
         self.count_thread.started.connect(self.count_worker.run)
         self.count_worker.finished.connect(self.handle_count_finished)
@@ -223,13 +306,14 @@ class CSVSplitter(QWidget):
         self.count_worker = None
         self.cancel_button.setEnabled(False)
         if not self.is_closing:
-            self.select_button.setEnabled(True)
+            self.set_inputs_enabled(True)
 
     def handle_count_finished(self, file_path, total_lines):
         if self.is_closing or file_path != self.file_path:
             return
 
         self.total_lines = total_lines
+        self.file_ready = True
         self.file_label.setText(
             f"Selected File: {os.path.basename(file_path)} "
             f"({self.total_lines:,} lines)"
@@ -249,15 +333,15 @@ class CSVSplitter(QWidget):
         if self.is_closing or file_path != self.file_path:
             return
 
-        self.file_path = ""
+        # Keep the file selected so a new encoding choice can re-read it.
         self.total_lines = 0
-        self.file_label.setText("No file selected")
-        self.split_button.setEnabled(False)
-        QMessageBox.critical(
-            self,
-            "Error",
-            f"Could not read {os.path.basename(file_path)}:\n{message}",
+        self.file_ready = False
+        self.file_label.setText(
+            f"Could not read {os.path.basename(file_path)}. "
+            "Choose another encoding or file."
         )
+        self.split_button.setEnabled(False)
+        QMessageBox.critical(self, "Error", message)
 
     def cancel_split(self):
         if self.split_worker:
@@ -289,7 +373,7 @@ class CSVSplitter(QWidget):
                 thread.wait()
 
     def split_file(self):
-        if not self.file_path:
+        if not self.file_path or not self.file_ready:
             QMessageBox.warning(self, "Warning", "Please select a file first.")
             return
 
@@ -306,7 +390,7 @@ class CSVSplitter(QWidget):
 
         self.progress_bar.setMaximum(self.total_lines)
         self.progress_bar.setValue(0)
-        self.select_button.setEnabled(False)
+        self.set_inputs_enabled(False)
         self.split_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
 
@@ -315,6 +399,7 @@ class CSVSplitter(QWidget):
             self.file_path,
             lines_per_file,
             include_header,
+            self.selected_encoding(),
         )
         self.split_worker.moveToThread(self.split_thread)
         self.split_thread.started.connect(self.split_worker.run)
@@ -371,8 +456,8 @@ class CSVSplitter(QWidget):
         if self.is_closing:
             return
         self.cancel_button.setEnabled(False)
-        self.select_button.setEnabled(True)
-        self.split_button.setEnabled(bool(self.file_path))
+        self.set_inputs_enabled(True)
+        self.split_button.setEnabled(bool(self.file_path) and self.file_ready)
 
 
 def get_platform_icon():
@@ -381,10 +466,13 @@ def get_platform_icon():
     else:
         basedir = os.path.dirname(__file__)
 
+    # Qt on Linux usually has no .icns image plugin, so Linux uses the PNG.
     if sys.platform.startswith("win"):
         icon_path = os.path.join(basedir, 'app_icon.ico')
-    else:
+    elif sys.platform == "darwin":
         icon_path = os.path.join(basedir, 'app_icon.icns')
+    else:
+        icon_path = os.path.join(basedir, 'app_icon.png')
 
     return QIcon(icon_path)
 

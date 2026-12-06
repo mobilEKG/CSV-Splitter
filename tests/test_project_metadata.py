@@ -96,7 +96,7 @@ def test_linux_package_script_metadata_is_present():
 
     assert "Debian 12 glibc baseline" in script
     assert "--name CSV_Splitter_linux" in script
-    assert "app_icon.icns" in script
+    assert "app_icon.png" in script
     assert "chmod 755" in script
     assert "zip -9 CSV_Splitter_linux.zip CSV_Splitter_linux" in script
 
@@ -119,3 +119,20 @@ def test_landing_page_has_search_and_social_metadata():
     assert "https://cnb.cool/CodeAnt-2026/CSV-Splitter/-/releases/latest" in html
     assert "https://cnb.cool/CodeAnt-2026/CSV-Splitter" in html
     assert "Split files before Excel's 1,048,576-row limit gets in the way" in html
+
+
+def test_release_workflow_is_hardened():
+    workflow = (ROOT / ".github" / "workflows" / "build-release-assets.yml").read_text(
+        encoding="utf-8"
+    )
+    import re
+
+    # Write access only on the publish job.
+    assert "permissions:\n  contents: read" in workflow
+    assert workflow.count("contents: write") == 1
+    # No workflow expression is expanded inside a shell script.
+    for block in re.findall(r"run: \|\n((?:\s{10}.*\n)+)", workflow):
+        assert "${{" not in block
+    # Every action is pinned to a full commit SHA.
+    for ref in re.findall(r"uses: \S+@(\S+)", workflow):
+        assert re.fullmatch(r"[0-9a-f]{40}", ref), ref

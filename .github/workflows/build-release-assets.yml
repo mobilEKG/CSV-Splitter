@@ -11,20 +11,24 @@ on:
         required: true
         type: string
 
+# Read-only by default. Only the publish job needs to write releases.
 permissions:
-  contents: write
+  contents: read
+
+# Actions are pinned to full commit SHAs so a moved tag cannot change what
+# runs with the release token. The comment after each SHA names its tag.
 
 jobs:
   build-windows:
     runs-on: windows-2022
     steps:
       - name: Check out release tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
 
@@ -43,7 +47,7 @@ jobs:
           csv-splitter.py
 
       - name: Upload Windows asset
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: CSV_Splitter_windows
           path: dist/CSV_Splitter_windows.exe
@@ -54,12 +58,12 @@ jobs:
     runs-on: macos-14
     steps:
       - name: Check out release tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
 
@@ -73,26 +77,28 @@ jobs:
         run: sh scripts/package_macos.sh
 
       - name: Upload macOS asset
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: CSV_Splitter_macos
           path: dist/CSV_Splitter_macos.zip
           if-no-files-found: error
 
   publish-github-release:
+    permissions:
+      contents: write
     needs:
       - build-windows
       - build-macos
     runs-on: ubuntu-latest
     steps:
       - name: Download Windows asset
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: CSV_Splitter_windows
           path: release
 
       - name: Download macOS asset
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: CSV_Splitter_macos
           path: release
@@ -100,15 +106,30 @@ jobs:
       - name: Resolve release tag
         id: release
         shell: bash
-        run: echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+        # Pass the tag through env, never by ${{ }} inside the script, so a
+        # crafted input cannot inject shell code. Reject unexpected formats.
+        env:
+          RAW_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -eu
+          case "$RAW_TAG" in
+            v[0-9]*) ;;
+            *) echo "::error::Unexpected tag: $RAW_TAG"; exit 1 ;;
+          esac
+          if ! printf '%s' "$RAW_TAG" | grep -Eq '^v[0-9A-Za-z._-]+$'; then
+            echo "::error::Unexpected tag: $RAW_TAG"
+            exit 1
+          fi
+          echo "tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub backup release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         shell: bash
         run: |
           set -eu
-          tag="${{ steps.release.outputs.tag }}"
+          tag="$RELEASE_TAG"
           title="CSV Splitter ${tag}"
           notes="CSV Splitter ${tag} release. CNB builds and publishes the Linux package; this GitHub backup workflow builds the Windows executable and Apple Silicon macOS ZIP on native runners."
           if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then

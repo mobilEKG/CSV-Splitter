@@ -40,8 +40,8 @@ def _iter_records(
     balanced. RFC 4180 escapes a quote inside a quoted field as ``""``, which
     keeps the count even, so an odd running count means a quoted field is still
     open and the line break belongs to the field. The original text is yielded
-    unchanged, so delimiters and quoting are preserved. Line endings follow
-    Python text mode, the same as for plain line splitting.
+    unchanged, so delimiters, quoting, and line endings are preserved when
+    the file is opened with ``newline=""``.
 
     ``check_cancelled`` runs for every physical line, so Cancel still works
     while a long quoted record is being collected.
@@ -115,7 +115,8 @@ def count_lines(
 
     total_lines = 0
     check_cancelled()
-    with open(file_path, "r", encoding=encoding) as f:
+    # newline="" matches split_csv_file, so both count the same lines.
+    with open(file_path, "r", encoding=encoding, newline="") as f:
         for _line in f:
             check_cancelled()
             total_lines += 1
@@ -199,7 +200,9 @@ def split_csv_file(
             output_dir,
             f".{name}_{file_index}_of_{run_id}.tmp{ext}",
         )
-        out_file = open(temporary_path, "x", encoding=output_encoding)
+        # newline="" writes "\r\n" and "\n" exactly as read, so the parts keep
+        # the source line endings on every platform.
+        out_file = open(temporary_path, "x", encoding=output_encoding, newline="")
         temporary_paths.append(temporary_path)
         try:
             if include_header:
@@ -210,7 +213,9 @@ def split_csv_file(
         return out_file
 
     try:
-        with open(file_path, "r", encoding=encoding) as f:
+        # newline="" keeps "\r\n" in each line instead of translating it to
+        # "\n", and is also what the csv module recommends for CSV input.
+        with open(file_path, "r", encoding=encoding, newline="") as f:
             # CSV files are grouped into whole records so a quoted field with
             # an embedded line break is never cut across two output files.
             records = _iter_records(
