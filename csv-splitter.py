@@ -24,12 +24,15 @@ from split_logic import SplitCancelled, count_lines, split_csv_file
 # "utf-8-sig" reads UTF-8 with or without a byte order mark. GB18030 is a
 # superset of GBK and GB2312. Latin-1 never fails to decode, so it is a last
 # resort for unknown single-byte files, but non-Latin text will look wrong.
+# Big5 and Shift_JIS use the Windows code pages (cp950, cp932), which Excel
+# and Windows write. They are supersets of strict big5 and shift_jis, so
+# characters such as ① and ～ also decode.
 ENCODINGS = [
     ("UTF-8", "utf-8-sig"),
     ("Windows-1252 (Western European)", "cp1252"),
     ("GB18030 / GBK (Simplified Chinese)", "gb18030"),
-    ("Big5 (Traditional Chinese)", "big5"),
-    ("Shift_JIS (Japanese)", "shift_jis"),
+    ("Big5 (Traditional Chinese)", "cp950"),
+    ("Shift_JIS (Japanese)", "cp932"),
     ("ISO-8859-1 (Latin-1)", "latin-1"),
 ]
 DEFAULT_ENCODING = ENCODINGS[0][1]

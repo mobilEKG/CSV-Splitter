@@ -332,3 +332,20 @@ def test_split_csv_file_reads_and_writes_selected_encoding(tmp_path, encoding, t
     header, row = text.splitlines()
     # Parts keep the source encoding, so Excel opens them the same way.
     assert (tmp_path / "enc_1_of_1.csv").read_bytes() == f"{header}\n{row}\n".encode(encoding)
+
+
+@pytest.mark.parametrize(
+    "encoding, text",
+    [
+        # Windows code pages: ① and ～ exist in cp932 but not strict shift_jis.
+        ("cp932", "名前\n①～\n"),
+        ("cp950", "名稱\n中文\n"),
+    ],
+)
+def test_split_csv_file_supports_windows_code_pages(tmp_path, encoding, text):
+    input_file = tmp_path / "win.csv"
+    input_file.write_bytes(text.encode(encoding))
+
+    split_csv_file(str(input_file), lines_per_file=1, encoding=encoding)
+
+    assert (tmp_path / "win_1_of_1.csv").read_bytes() == text.encode(encoding)

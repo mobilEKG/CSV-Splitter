@@ -284,3 +284,11 @@ def test_platform_icon_uses_png_on_linux(monkeypatch):
     gui.get_platform_icon()
 
     assert paths[-1].endswith("app_icon.png")
+
+
+def test_gui_offers_windows_code_pages(monkeypatch):
+    gui = load_gui_module(monkeypatch)
+    codecs = [codec for _label, codec in gui.ENCODINGS]
+
+    assert "cp932" in codecs
+    assert "cp950" in codecs
