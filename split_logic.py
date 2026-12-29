@@ -319,18 +319,26 @@ def split_csv_file(
             os.path.join(output_dir, f"{name}_{i}_of_{written_files}{ext}")
             for i in range(1, written_files + 1)
         ]
-        existing_paths = [path for path in output_paths if os.path.exists(path)]
+        # Checking and renaming many parts can take time even after all
+        # source lines have been read and the last progress update was sent.
+        existing_paths = []
+        for path in output_paths:
+            check_cancelled()
+            if os.path.exists(path):
+                existing_paths.append(path)
         if existing_paths:
             raise FileExistsError(
                 "Output file already exists: " + ", ".join(existing_paths)
             )
 
         for temporary_path, output_path in zip(temporary_paths, output_paths):
+            check_cancelled()
             if os.path.exists(output_path):
                 raise FileExistsError(f"Output file already exists: {output_path}")
             os.replace(temporary_path, output_path)
             finalized_paths.append(output_path)
 
+        check_cancelled()
         return output_paths
     except Exception:
         if active_output_file is not None:

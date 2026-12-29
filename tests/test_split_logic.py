@@ -104,6 +104,49 @@ def test_split_csv_file_cleans_up_temporary_files_when_cancelled(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["sample.csv"]
 
 
+def test_split_csv_file_honors_cancel_on_final_progress(tmp_path):
+    input_file = tmp_path / "sample.csv"
+    input_file.write_text("header\nrow1\nrow2\n")
+    progress = []
+
+    with pytest.raises(SplitCancelled):
+        split_csv_file(
+            str(input_file),
+            lines_per_file=1,
+            progress_callback=progress.append,
+            should_cancel=lambda: bool(progress),
+        )
+
+    assert progress == [3]
+    assert list(tmp_path.iterdir()) == [input_file]
+
+
+@pytest.mark.parametrize("cancel_after", [1, 2])
+def test_split_csv_file_rolls_back_parts_when_cancelled_during_rename(
+    tmp_path, monkeypatch, cancel_after
+):
+    input_file = tmp_path / "sample.csv"
+    input_file.write_text("header\nrow1\nrow2\n")
+    renamed = []
+    replace = os.replace
+
+    def record_rename(source, destination):
+        replace(source, destination)
+        renamed.append(os.path.basename(destination))
+
+    monkeypatch.setattr(split_logic.os, "replace", record_rename)
+
+    with pytest.raises(SplitCancelled):
+        split_csv_file(
+            str(input_file),
+            lines_per_file=1,
+            should_cancel=lambda: len(renamed) >= cancel_after,
+        )
+
+    assert len(renamed) == cancel_after
+    assert list(tmp_path.iterdir()) == [input_file]
+
+
 def test_split_csv_file_batches_progress_updates(tmp_path):
     input_file = tmp_path / "sample.csv"
     input_file.write_text(
